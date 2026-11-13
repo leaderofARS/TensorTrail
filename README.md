@@ -9,14 +9,15 @@ explicit conversion provenance. The default engine is a Rust extension built
 with PyO3 and Rayon. A NumPy implementation is included as a readable reference
 backend and parity oracle.
 
-> **Status: 0.2.0 alpha.** The 0.1.0 numerical core, Python API, comparison
-> reports, tests, and benchmarks are implemented and verified. 0.2.0 adds
-> execution-aware inference validation on top of that engine: sessions,
-> checkpoint metadata, deterministic alignment, validation policies, explicit
-> missing/incompatible outcomes, and local checksummed artifacts. GPU execution,
-> automatic activation capture, and explicit SIMD kernels are **not**
-> implemented; see [Scope and non-goals](#scope-and-non-goals). 0.2.0 was
-> published to PyPI on 2026-11-13; see [Installation](#installation).
+> **Status: 0.3.0 development (unreleased).** The 0.1.0 numerical core and
+> 0.2.0 execution-aware validation are implemented and verified; 0.2.0 is the
+> current PyPI release. 0.3.0 adds the PyTorch execution-capture foundation in
+> source: capture configuration, module resolution and identity, tensor metadata,
+> hook lifecycle and ownership, and foundation tests and benchmarks. It does
+> **not** capture tensor payloads and does **not** expose `tt.capture`; basic
+> module-output capture is scheduled for 0.3.1. GPU execution, automatic
+> activation capture, and explicit SIMD kernels are **not** implemented; see
+> [Scope and non-goals](#scope-and-non-goals).
 
 ## Why TensorTrail
 
@@ -68,7 +69,8 @@ tensortrail 0.2.0 is the current PyPI release:
 `python -m pip install tensortrail`. The published wheel targets CPython 3.13
 on Linux x86_64; other platforms install from the source distribution and need
 a Rust toolchain. For a development checkout use `python -m pip install .` or
-`maturin develop --release`.
+`maturin develop --release`. Version 0.3.0 has not been published; the foundation
+APIs described below require a source checkout.
 
 ## Quick start
 
@@ -197,6 +199,51 @@ assert report.reference.source == "torch"
 CPU tensors are converted explicitly; `requires_grad` tensors are detached and
 the note is recorded. Accelerator and quantized tensors are rejected. TensorTrail
 does not claim GPU support and does not silently move data to the host.
+
+## PyTorch execution-capture foundation (0.3.0, unreleased)
+
+Version 0.3.0 adds an optional integration package for the infrastructure that
+future PyTorch capture will use. It is not a capture API yet. The integration
+resolves selected modules, describes tensor attributes without copying, and owns
+hook lifecycle and cleanup; the hooks are deliberately inert and retain no
+inputs or outputs.
+
+```python
+from tensortrail.integrations.pytorch import (
+    CaptureConfig,
+    HookLifecycle,
+    ModuleRegistry,
+    describe_module_output,
+)
+
+config = CaptureConfig(modules=["encoder.0", "classifier"])
+registry = ModuleRegistry.from_model(model, config)
+
+with HookLifecycle(registry) as lifecycle:
+    output = model(inputs)
+    print(lifecycle.invocation_counts)   # {'encoder.0': 1, 'classifier': 1}
+
+entry = registry.selection.entry_for("classifier")
+metadata = describe_module_output(entry, output)
+```
+
+- `CaptureConfig` validates explicit dotted paths; empty selections, duplicates,
+  root selection, input capture, and disabled output capture are rejected.
+- Strict resolution raises on unknown paths; non-strict resolution records them.
+  Shared module instances selected through two paths are rejected as ambiguous.
+- Metadata reads shape, dtype, device, `requires_grad`, and contiguity without
+  cloning, detaching, converting, or moving the tensor.
+- `HookLifecycle` moves through `created`, `registered`, `active`, `completed` or
+  `failed`, then `cleaned_up`; cleanup is idempotent and removes only owned hooks.
+- `ExecutionSession` integration is manual: describe an output, then call
+  `session.add_checkpoint(...)` yourself. No checkpoint is registered
+  automatically and no PyTorch payload is persisted.
+
+There is no `tt.capture` attribute in 0.3.0. Selected module-output capture,
+invocation identity, structured outputs, and capture alignment are scheduled for
+later 0.3.x releases. See
+[docs/execution_capture.md](docs/execution_capture.md) for the full contract,
+guarantees, and limitations.
 
 ## Execution validation
 
@@ -336,14 +383,21 @@ Implemented and verified:
   skip outcomes, and JSON reload.
 - Local execution/validation artifacts with versioned manifests, SHA-256
   checksums, safe path handling, atomic publication, and pickle-free loading.
+- PyTorch execution-capture foundation: configuration contracts, strict and
+  non-strict module resolution, path-based identity, metadata without copies,
+  hook lifecycle and ownership, autograd-preservation tests, and a measured
+  inert-hook baseline.
 - Unit, parity, determinism, layout, reporting, import-isolation, execution,
   validation, integration, and optional PyTorch tests.
 
 Not implemented (not claimed):
 
 - GPU/CUDA/MPS-native metrics, multi-device comparison, or distributed runs.
-- Automatic activation capture, framework hooks, graph tracing, and model
-  patching. Capture is manual in 0.2.0.
+- A public PyTorch capture API. 0.3.0 provides configuration, resolution,
+  metadata, and hook lifecycle only; no tensor payloads are captured, and
+  `tt.capture` does not exist.
+- Automatic activation capture, framework hooks for payloads, graph tracing, and
+  model patching. Checkpoint creation remains manual.
 - Cloud or object storage for execution artifacts.
 - Explicit AVX/NEON/SVE kernels or runtime CPU dispatch.
 - Complex-valued tensors, quantized dequantization, sparse tensors, or masked
@@ -367,8 +421,10 @@ pytest
 See [docs/development.md](docs/development.md) for platform notes, CI, and
 release steps. Contribution guidelines are in [CONTRIBUTING.md](CONTRIBUTING.md),
 and release history is in [CHANGELOG.md](CHANGELOG.md). The execution-validation
-contract is in [docs/execution_model.md](docs/execution_model.md). The verified
-status of this release is documented in the
+contract is in [docs/execution_model.md](docs/execution_model.md), and the
+PyTorch capture foundation is in
+[docs/execution_capture.md](docs/execution_capture.md). The verified status of
+the published 0.2.0 release is documented in the
 [engineering report](docs/engineering_report.md).
 
 ## License

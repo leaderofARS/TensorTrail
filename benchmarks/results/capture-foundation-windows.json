@@ -1,0 +1,35 @@
+{
+  "environment": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "python": "3.13.5",
+    "torch": "2.9.1+cpu",
+    "threads": 1
+  },
+  "model": {
+    "batch_size": 8,
+    "input_features": 64,
+    "selected_modules": [
+      "encoder.0",
+      "encoder.2",
+      "classifier"
+    ],
+    "registered_hooks": 3
+  },
+  "measurements_microseconds": {
+    "forward_baseline_median": 68.85,
+    "forward_with_hooks_median": 74.05,
+    "forward_overhead_median": 5.2,
+    "hook_registration_median": 32.65,
+    "hook_cleanup_median": 12.55
+  },
+  "repeats": {
+    "forward": 300,
+    "registration": 100
+  },
+  "invocation_counts": {
+    "encoder.0": 320,
+    "encoder.2": 320,
+    "classifier": 320
+  },
+  "output_reference_retained_after_cleanup": false
+}

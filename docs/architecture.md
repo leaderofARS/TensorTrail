@@ -17,6 +17,7 @@ python/tensortrail/
   core/result.py          immutable result dataclasses and summary rendering
   execution/              execution metadata, checkpoints, sessions, artifacts
   validation/             policy, alignment, validation engine, results, reporting
+  integrations/pytorch/   capture config, module resolution, metadata, hooks
   backends/               BackendResult contract, NumPy and native adapters
   backends/pytorch_backend.py  lazy, explicit CPU tensor conversion
   reporting/              strict JSON and self-contained HTML writers
@@ -76,6 +77,55 @@ A supplied alignment must cover every checkpoint in both sessions unless a
 `checkpoint_selection` is configured. This prevents an incomplete alignment from
 silently reducing the scope of validation. The engine does not import PyTorch or
 inspect framework graphs; capture remains an explicit caller action.
+
+## PyTorch execution-capture boundary
+
+Version 0.3.0 adds `tensortrail.integrations.pytorch`, an optional adapter that
+establishes where future PyTorch capture will live. It does not change the
+comparison engine, the execution session, or the Rust core.
+
+```text
+user model
+   |
+   v
+CaptureConfig ---> resolve_modules ---> ModuleRegistry
+                                            |
+                                            v
+                                      HookLifecycle
+                              (owned forward hooks, no payloads)
+                                            |
+                                            v
+                    TorchTensorMetadata / ModuleOutputMetadata
+                                            |
+                                            v
+                    ExecutionSession.add_checkpoint (explicit)
+                                            |
+                                            v
+                                  tt.validate -> tt.compare
+```
+
+Boundary rules:
+
+- `CaptureConfig` selects dotted module paths and resolution policy only. It
+  exposes no field without implemented behavior.
+- `resolve_modules` and `ModuleRegistry` resolve and retain selected module
+  objects. Module identity is the resolved path in 0.3.0; invocation identity is
+  deferred. Shared instances selected through different paths are rejected.
+- Metadata extraction reads tensor attributes and returns immutable records. It
+  never clones, detaches, converts, or moves a tensor.
+- `HookLifecycle` owns forward hooks, tracks state and invocation counts, and
+  removes only its own handles. Its hooks are inert: they do not read or retain
+  inputs or outputs. Payload capture is scheduled for 0.3.1.
+- The integration never imports PyTorch at package import time and never imports
+  the integration from core modules.
+- The adapter cannot register a checkpoint on its own. The caller bridges to
+  `ExecutionSession` explicitly, and existing session lifecycle rules still
+  apply.
+- The Rust numerical core remains framework-independent. No native kernel or
+  binding changed in 0.3.0.
+
+See [execution_capture.md](execution_capture.md) for the full contract, lifecycle
+states, error model, and limitations.
 
 ## Native binding contract
 
@@ -153,6 +203,12 @@ Persistence requires an explicit NumPy payload, because storing a framework
 object or converting it implicitly would violate the explicit-data-movement
 rule.
 
+The `integrations.pytorch` package applies the same discipline: importing it does
+not import torch, framework operations call `require_torch()` lazily, and a
+missing dependency raises `PyTorchUnavailableError` with install instructions.
+The integration does not add another tensor-conversion path; comparison and
+persistence keep their existing rules.
+
 ## Reports
 
 Comparison reports are immutable dataclasses. The JSON serializer converts
@@ -183,7 +239,12 @@ All public exceptions derive from `TensorTrailError`:
   failures;
 - `AlignmentError` for invalid, ambiguous, or incomplete alignment;
 - `ArtifactError` / `ArtifactIntegrityError` for missing, malformed, or
-  tampered persistence.
+  tampered persistence;
+- `PyTorchIntegrationError` for invalid integration input, with
+  `PyTorchUnavailableError`, `InvalidModuleSelectionError`,
+  `UnsupportedOutputError`, `CaptureLifecycleError`, and
+  `CaptureRegistrationError` covering lazy dependency, selection, output,
+  lifecycle, and hook-ownership failures.
 
 Errors include the role (`reference`/`candidate`), offending dtype or shape, and
 an actionable next step. Numerical policy never converts an error into a

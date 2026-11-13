@@ -7,6 +7,103 @@ TensorTrail uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The project is currently in the `0.x` series: public APIs may change in a minor
 release, and such changes will be called out here.
 
+## 0.3.0 - Unreleased
+
+PyTorch execution-capture foundation. This version is **not published** and no
+tag or GitHub release has been created. It establishes configuration, module
+resolution, metadata, hook lifecycle, and test infrastructure only. It does not
+capture tensor payloads and does not add a public capture API.
+
+### Added
+
+- `tensortrail.integrations.pytorch`, an optional, import-light integration
+  boundary. Importing it does not import PyTorch; framework operations import it
+  lazily and raise `PyTorchUnavailableError` with install guidance.
+- `CaptureConfig` with explicit module paths, output-only selection, strict or
+  non-strict resolution, and rejection of empty selections, duplicates,
+  malformed paths, root selection, input capture, and disabled output capture.
+- `resolve_modules`, `ResolvedModule`, `ModuleSelection`, and `ModuleRegistry`
+  for deterministic path resolution in caller order, fully qualified module
+  types, path-based module identity, unresolved-path tracking, and rejection of
+  shared module instances selected through different paths.
+- `TorchTensorMetadata`, `ModuleOutputMetadata`, `describe_tensor`, and
+  `describe_module_output` for immutable JSON-compatible metadata read from
+  tensor attributes without cloning, detaching, converting, or moving data.
+- `HookLifecycle` with `created`, `registered`, `active`, `completed`, `failed`,
+  and `cleaned_up` states; owned-handle tracking; per-module invocation counts;
+  idempotent cleanup; partial-registration rollback; exception-safe context
+  management; external-hook preservation; and process-wide rejection of
+  overlapping lifecycles on the same module.
+- Integration exceptions: `PyTorchIntegrationError`, `PyTorchUnavailableError`,
+  `InvalidModuleSelectionError`, `UnsupportedOutputError`,
+  `CaptureLifecycleError`, and `CaptureRegistrationError`.
+- Foundation tests for configuration, resolution, identity, metadata, lifecycle,
+  ownership, partial registration, cleanup after exceptions, autograd
+  preservation, tensor-reference retention, and a manual
+  `ExecutionSession`/`tt.validate()` bridge.
+- `benchmarks/capture_foundation.py` and recorded results for inert-hook
+  overhead, registration, cleanup, and post-cleanup reference retention.
+- `docs/execution_capture.md`, the contract for the implemented foundation and
+  its explicit limitations.
+
+### Changed
+
+- Package, native crate, and lockfile versions are now `0.3.0`.
+- Architecture and development documentation describe the integration boundary,
+  optional dependency, test isolation, and foundation benchmark.
+- README distinguishes the 0.3.0 source foundation from the published 0.2.0
+  release and does not advertise capture.
+
+### Not included
+
+- `tt.capture` or any public capture function; tensor payload capture.
+- Module-input capture, recursive or structured output capture, gradient
+  capture, graph tracing, Torch FX, and model patching.
+- Repeated-invocation identity, shared-instance selection, capture limits, and
+  `CaptureLimitExceededError`.
+- Automatic checkpoint registration or PyTorch artifact persistence.
+- GPU instrumentation, distributed execution, and new Rust kernels.
+- Thread-safety or concurrent-capture guarantees.
+
+### Verification
+
+- Rust: `cargo fmt --check` passes, Clippy with `-D warnings` passes, and 57
+  tests pass with `--release --all-features` on Windows.
+- Python: Ruff passes; strict mypy passes on 37 source files; the full suite
+  reports **439 passed, 2 skipped** on Windows with CPython 3.13.5 and torch
+  2.9.1+cpu installed.
+- The rebuilt native extension reports `0.3.0` and matches the Python version.
+- Foundation benchmark medians on Windows 11, CPython 3.13.5, torch 2.9.1+cpu,
+  one thread: baseline forward 68.85 µs, three inert hooks 74.05 µs (5.20 µs
+  overhead), registration 32.65 µs, cleanup 12.55 µs, no output reference
+  retained after cleanup.
+- `maturin build --release --sdist` produces the `0.3.0` wheel and sdist. The
+  wheel contains the integration modules, native extension, `py.typed`, license,
+  and SBOM; the sdist contains the Rust crate, Python package, tests, and
+  documentation.
+- Clean virtual-environment installs of both the wheel and the sdist import
+  `tensortrail.integrations.pytorch` without torch installed, report version
+  `0.3.0` from Python and the native extension, reject `require_torch()` with an
+  actionable error, run native `tt.compare()`, and pass a persisted-compatible
+  `tt.validate()` smoke check.
+- `twine check` passes for both the `0.3.0` wheel and sdist.
+
+### Known limitations
+
+- The hooks are inert. They count invocations and exercise lifecycle and
+  ownership only; they do not read or retain tensor inputs or outputs.
+- Module identity is the resolved dotted path. Invocation identity and stable
+  cross-execution matching do not exist yet.
+- Shared module instances selected through multiple paths are rejected rather
+  than assigned ambiguous identities.
+- Structured or non-tensor outputs are rejected.
+- `ExecutionSession` integration is manual; no checkpoint or session lifecycle is
+  automated.
+- Metadata describes any tensor it is given but does not expand comparison or
+  persistence support for unsupported dtypes and layouts.
+- Concurrent lifecycle state mutation is not thread-safe; overlapping lifecycles
+  on the same module are rejected.
+
 ## [0.2.0] - 2026-11-13
 
 Published to PyPI on 2026-11-13 from the `v0.2.0` tag through the release-triggered

@@ -14,8 +14,9 @@ Rust extension that backs `tensortrail._core`.
 | Maturin | 1.16.0 | Build backend and `maturin develop` |
 | C/C++ toolchain | MSVC 2022 on Windows | Xcode CLT on macOS, GCC/Clang on Linux |
 
-PyTorch is optional. Installing it is only required for `tests/python/test_torch.py`;
-the rest of the suite skips those tests when torch is absent.
+PyTorch is optional. Installing it is only required for `tests/python/test_torch.py`
+and `tests/python/test_pytorch_integration.py`; the rest of the suite skips those
+tests when torch is absent.
 
 ## Bootstrap
 
@@ -117,6 +118,40 @@ it explicitly rather than changing project configuration:
 pytest -q -p no:anchorpy
 ```
 
+### PyTorch integration tests
+
+The optional integration tests live in `tests/python/` and use small deterministic
+CPU models only:
+
+```bash
+pytest tests/python/test_pytorch_integration.py -q
+pytest tests/python/test_torch.py tests/python/test_execution_torch.py -q
+```
+
+They skip when PyTorch is absent; CI does not install torch, so hosted coverage for
+these tests is currently zero and local verification is the evidence. When running
+the suite in an Anaconda environment that mixes Intel OpenMP with PyTorch's
+OpenMP runtime, keep the torch tests under `tests/python/` so they run after the
+large NumPy numerical tests, and pass `-p no:anchorpy` if an unrelated global
+plugin breaks collection. Do not import torch from `tests/conftest.py`; the
+availability check uses `importlib.util.find_spec`.
+
+The foundation tests cover configuration rejection, strict and non-strict
+resolution, shared-instance rejection, metadata without copies, lifecycle
+transitions, partial-registration rollback, ownership conflicts, cleanup after
+exceptions, external-hook preservation, autograd preservation, reference
+retention, and a manual `ExecutionSession`/`tt.validate()` bridge.
+
+Measure the foundation overhead with torch installed:
+
+```bash
+python benchmarks/capture_foundation.py \
+  --json benchmarks/results/capture-foundation-windows.json
+```
+
+This benchmark measures inert hooks, registration, cleanup, and reference
+retention. It does not measure payload capture, which 0.3.0 does not implement.
+
 ## Rust checks
 
 Run these from the repository root:
@@ -175,8 +210,8 @@ maturin build --release --sdist --out dist
 Inspect both artifacts before installing:
 
 ```bash
-python -m zipfile -l dist/tensortrail-0.2.0-*.whl
-tar -tzf dist/tensortrail-0.2.0.tar.gz | head -40
+python -m zipfile -l dist/tensortrail-0.3.0-*.whl
+tar -tzf dist/tensortrail-0.3.0.tar.gz | head -40
 ```
 
 The wheel must contain:
@@ -193,9 +228,12 @@ Smoke-test a clean install:
 
 ```bash
 python -m venv /tmp/tt-smoke
-/tmp/tt-smoke/bin/python -m pip install --no-deps dist/tensortrail-0.2.0-*.whl
+/tmp/tt-smoke/bin/python -m pip install "numpy>=1.24" dist/tensortrail-0.3.0-*.whl
 /tmp/tt-smoke/bin/python -c "
 import numpy as np, tensortrail as tt
+from tensortrail.integrations.pytorch import CaptureConfig, is_available
+assert is_available() is False  # no torch in this environment
+assert CaptureConfig(modules=['encoder']).modules == ('encoder',)
 r = tt.compare(np.array([1.0, 2.0]), np.array([1.0, 4.0]))
 assert r.metrics.mae == 1.0
 ref = tt.ExecutionSession.create(model_id='m', model_version='1', framework='numpy', precision='float64')
@@ -270,6 +308,7 @@ Checklist:
 
 - [Architecture](architecture.md)
 - [Execution model](execution_model.md)
+- [PyTorch execution capture](execution_capture.md)
 - [Numerical methods](numerical_methods.md)
 - [Benchmarking](benchmarking.md)
 - [Engineering report](engineering_report.md)
