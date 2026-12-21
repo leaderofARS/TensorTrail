@@ -234,7 +234,12 @@ class HookLifecycle:
         try:
             if exc_type is not None:
                 if self._state in _ACTIVE_STATES:
-                    self.fail(str(exc_value) if exc_value is not None else exc_type.__name__)
+                    reason = (
+                        (str(exc_value).strip() or exc_type.__name__)
+                        if exc_value is not None
+                        else exc_type.__name__
+                    )
+                    self.fail(reason)
             elif self._state in _ACTIVE_STATES:
                 self.complete()
         finally:

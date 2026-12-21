@@ -253,3 +253,10 @@ def test_comparison_report_from_dict_rejects_unknown_library() -> None:
     document["library"]["name"] = "other"
     with pytest.raises(tt.TensorValidationError, match="library name"):
         report_from_dict(document)
+
+
+def test_reporting_package_exports_report_from_dict() -> None:
+    import tensortrail.reporting as reporting
+
+    assert "report_from_dict" in reporting.__all__
+    assert reporting.report_from_dict is report_from_dict

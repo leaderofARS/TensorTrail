@@ -110,6 +110,8 @@ lifecycle.
   until invocation-level identity exists.
 - Model traversal, parameter discovery, and `named_modules()` are not used to
   infer implicit selections.
+- `resolve_modules()` and `ModuleRegistry.__init__()` both reject duplicate
+  module instances selected through different paths.
 
 `ModuleSelection` enforces unique resolved paths, unique identities, unique
 unresolved paths, no overlap between resolved and unresolved paths, and a
@@ -183,7 +185,9 @@ completed / failed / registered / active -> cleaned_up
   ownership, and is idempotent. It is legal from any state. A second call is a
   no-op.
 - The context manager registers on entry, marks `failed` with the exception text
-  if the body raises, marks `completed` otherwise, and always cleans up.
+  (falling back to the exception class name when the message is empty or
+  whitespace-only) if the body raises, marks `completed` otherwise, and always
+  cleans up.
 - If registration fails partway through, already-registered owned handles are
   removed, ownership is released, the state becomes `failed`, and
   `CaptureRegistrationError` is raised. A later lifecycle can claim the modules
@@ -309,8 +313,12 @@ or registration failure is never converted into a successful validation result.
 - PyTorch remains optional. The NumPy-only installation path is unchanged.
 - `import tensortrail` and `import tensortrail.integrations.pytorch` do not import
   torch. `is_available()` uses `importlib.util.find_spec`; `require_torch()`
-  imports on demand and raises an actionable `PyTorchUnavailableError` if the
-  dependency is missing; `torch_version()` returns `None` when torch is absent.
+  imports on demand, raises an actionable `PyTorchUnavailableError` if the
+  dependency is missing, and validates `torch.__version__` against
+  `MIN_TORCH_VERSION` (`2.0`); `torch_version()` returns `None` when torch is
+  absent.
+- Unsupported (`<2.0`) or unparseable PyTorch versions raise
+  `PyTorchIntegrationError` with upgrade guidance.
 - No other TensorTrail module imports the integration package.
 - Tested locally with CPython 3.13.5 and torch 2.9.1+cpu on Windows 11. The
   project supports Python 3.11–3.14, but the PyTorch integration test matrix has

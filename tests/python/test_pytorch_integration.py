@@ -549,3 +549,193 @@ def test_manual_module_output_sessions_validate_end_to_end() -> None:
     )
     assert result.status == "passed"
     assert result.alignment.matched_count == 1
+
+
+@pytest.mark.parametrize(
+    "exc_factory",
+    [
+        lambda: RuntimeError(),
+        lambda: ValueError("   "),
+    ],
+)
+@requires_torch
+def test_hook_lifecycle_empty_exception_message_is_not_masked(
+    exc_factory: object,
+) -> None:
+    import torch
+
+    model = _network(torch)
+    lifecycle = ttp.HookLifecycle(_registry(torch, model, ["classifier"]))
+    raised = exc_factory()  # type: ignore[operator]
+    with pytest.raises(type(raised)), lifecycle:
+        model(torch.ones(1, 4))
+        raise raised
+
+    assert lifecycle.state == "cleaned_up"
+    assert lifecycle.failure_reason == type(raised).__name__
+    assert lifecycle.registered_hook_count == 0
+
+
+def test_require_torch_raises_actionable_error_when_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import builtins
+
+    real_import = builtins.__import__
+
+    def fake_import(name: str, *args: object, **kwargs: object) -> object:
+        if name == "torch":
+            raise ModuleNotFoundError("No module named 'torch'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    with pytest.raises(ttp.PyTorchUnavailableError, match=r"tensortrail\[torch\]"):
+        ttp.require_torch()
+
+
+def test_torch_version_returns_none_when_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib.util
+
+    monkeypatch.setattr(importlib.util, "find_spec", lambda _name: None)
+    assert ttp.is_available() is False
+    assert ttp.torch_version() is None
+
+
+@pytest.mark.parametrize(
+    "bad_version",
+    ["1.13.1+cpu", "1.0.0", "invalid", "", None],
+)
+def test_require_torch_rejects_unsupported_and_unparseable_versions(
+    monkeypatch: pytest.MonkeyPatch,
+    bad_version: object,
+) -> None:
+    import sys
+    from types import SimpleNamespace
+
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(__version__=bad_version))
+    with pytest.raises(ttp.PyTorchIntegrationError, match="PyTorch"):
+        ttp.require_torch()
+
+
+@pytest.mark.parametrize("good_version", ["2.0.0", "2.9.1+cpu"])
+def test_require_torch_accepts_supported_versions(
+    monkeypatch: pytest.MonkeyPatch,
+    good_version: str,
+) -> None:
+    import sys
+    from types import SimpleNamespace
+
+    fake_torch = SimpleNamespace(__version__=good_version)
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    assert ttp.require_torch() is fake_torch
+
+
+@requires_torch
+def test_module_registry_rejects_duplicate_module_instances_directly() -> None:
+    import torch
+
+    shared = torch.nn.Linear(2, 2)
+    selection = ttp.ModuleSelection(
+        entries=(
+            ttp.ResolvedModule(
+                module_path="first",
+                module_identity="first",
+                module_type="torch.nn.modules.linear.Linear",
+            ),
+            ttp.ResolvedModule(
+                module_path="second",
+                module_identity="second",
+                module_type="torch.nn.modules.linear.Linear",
+            ),
+        )
+    )
+    with pytest.raises(ttp.InvalidModuleSelectionError, match="same module instance"):
+        ttp.ModuleRegistry(
+            model=shared,
+            selection=selection,
+            modules={"first": shared, "second": shared},
+        )
+
+
+@requires_torch
+def test_hook_lifecycle_rejects_illegal_transitions() -> None:
+    import torch
+
+    model = _network(torch)
+    lifecycle = ttp.HookLifecycle(_registry(torch, model, ["classifier"]))
+
+    with pytest.raises(ttp.CaptureLifecycleError, match="created"):
+        lifecycle.complete()
+    with pytest.raises(ttp.CaptureLifecycleError, match="created"):
+        lifecycle.fail("too early")
+
+    lifecycle.register()
+    try:
+        with pytest.raises(ttp.CaptureLifecycleError, match="registered"):
+            lifecycle.register()
+        with pytest.raises(ttp.CaptureLifecycleError, match="registered"):
+            lifecycle.__enter__()
+        with pytest.raises(ttp.CaptureLifecycleError, match="non-empty"):
+            lifecycle.fail("   ")
+    finally:
+        lifecycle.cleanup()
+
+    with pytest.raises(ttp.CaptureLifecycleError, match="cleaned_up"):
+        lifecycle.complete()
+    with pytest.raises(ttp.CaptureLifecycleError, match="cleaned_up"):
+        lifecycle.fail("too late")
+    with pytest.raises(ttp.CaptureLifecycleError, match="cleaned_up"):
+        lifecycle.register()
+
+
+@pytest.mark.parametrize("training", [True, False])
+@requires_torch
+def test_hook_lifecycle_preserves_model_state_and_post_cleanup_execution(
+    training: bool,
+) -> None:
+    import torch
+
+    torch.manual_seed(99)
+    reference_model = _network(torch)
+    reference_model.train(training)
+    candidate_model = copy.deepcopy(reference_model)
+    candidate_model.train(training)
+    initial_params = [param.detach().clone() for param in candidate_model.parameters()]
+    inputs = torch.randn(3, 4)
+
+    grad_enabled_before = torch.is_grad_enabled()
+    reference_output = reference_model(inputs)
+    reference_output.square().sum().backward()
+
+    lifecycle = ttp.HookLifecycle(_registry(torch, candidate_model, ["encoder.0", "classifier"]))
+    with lifecycle:
+        assert candidate_model.training is training
+        assert torch.is_grad_enabled() is grad_enabled_before
+        candidate_output = candidate_model(inputs)
+        candidate_output.square().sum().backward()
+
+    assert candidate_model.training is training
+    assert torch.is_grad_enabled() is grad_enabled_before
+    assert torch.equal(reference_output, candidate_output)
+    assert candidate_output.dtype == reference_output.dtype
+    assert candidate_output.device == reference_output.device
+    assert candidate_output.requires_grad == reference_output.requires_grad
+    for before, after in zip(initial_params, candidate_model.parameters(), strict=True):
+        assert torch.equal(before, after)
+
+    counts_after_cleanup = dict(lifecycle.invocation_counts)
+    candidate_model.zero_grad()
+    post_output = candidate_model(inputs)
+    post_output.square().sum().backward()
+    assert torch.equal(reference_output, post_output)
+    assert dict(lifecycle.invocation_counts) == counts_after_cleanup
+    for reference_param, candidate_param in zip(
+        reference_model.parameters(),
+        candidate_model.parameters(),
+        strict=True,
+    ):
+        assert reference_param.grad is not None
+        assert candidate_param.grad is not None
+        assert torch.equal(reference_param.grad, candidate_param.grad)

@@ -223,6 +223,17 @@ class ModuleRegistry:
         expected = selection.module_paths
         if set(modules) != set(expected):
             raise InvalidModuleSelectionError("resolved module objects do not match the selection")
+        instance_paths: dict[int, str] = {}
+        for module_path in expected:
+            module = modules[module_path]
+            existing_path = instance_paths.get(id(module))
+            if existing_path is not None:
+                raise InvalidModuleSelectionError(
+                    f"module paths {existing_path!r} and {module_path!r} refer to the same "
+                    "module instance; shared-instance capture requires invocation identity "
+                    "and is not supported in 0.3.0"
+                )
+            instance_paths[id(module)] = module_path
         self._model = model
         self._selection = selection
         self._modules = MappingProxyType(dict(modules))

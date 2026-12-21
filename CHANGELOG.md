@@ -7,10 +7,9 @@ TensorTrail uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The project is currently in the `0.x` series: public APIs may change in a minor
 release, and such changes will be called out here.
 
-## 0.3.0 - Unreleased
+## [0.3.0] - 2026-12-22
 
-PyTorch execution-capture foundation. This version is **not published** and no
-tag or GitHub release has been created. It establishes configuration, module
+PyTorch execution-capture foundation. Establishes configuration, module
 resolution, metadata, hook lifecycle, and test infrastructure only. It does not
 capture tensor payloads and does not add a public capture API.
 
@@ -48,6 +47,15 @@ capture tensor payloads and does not add a public capture API.
 
 ### Changed
 
+- `tensortrail.reporting` re-exports `report_from_dict`.
+- `require_torch()` validates `torch.__version__` against `MIN_TORCH_VERSION`
+  (`2.0`), rejecting unsupported or unparseable versions with
+  `PyTorchIntegrationError`.
+- `ModuleRegistry.__init__()` rejects duplicate module instances selected
+  through different paths even when constructed directly.
+- `HookLifecycle.__exit__()` falls back to the exception class name when an
+  exception has an empty or whitespace-only message so it cannot mask the
+  original exception.
 - Package, native crate, and lockfile versions are now `0.3.0`.
 - Architecture and development documentation describe the integration boundary,
   optional dependency, test isolation, and foundation benchmark.
@@ -70,8 +78,12 @@ capture tensor payloads and does not add a public capture API.
 - Rust: `cargo fmt --check` passes, Clippy with `-D warnings` passes, and 57
   tests pass with `--release --all-features` on Windows.
 - Python: Ruff passes; strict mypy passes on 37 source files; the full suite
-  reports **439 passed, 2 skipped** on Windows with CPython 3.13.5 and torch
+  reports **455 passed, 2 skipped** on Windows with CPython 3.13.5 and torch
   2.9.1+cpu installed.
+- Regression coverage added for empty exception-message handling, missing
+  PyTorch and minimum-version validation, duplicate module instances passed to
+  `ModuleRegistry`, illegal lifecycle transitions, model-state/parameter/grad
+  preservation and post-cleanup equivalence, and `tensortrail.reporting.report_from_dict`.
 - The rebuilt native extension reports `0.3.0` and matches the Python version.
 - Foundation benchmark medians on Windows 11, CPython 3.13.5, torch 2.9.1+cpu,
   one thread: baseline forward 68.85 µs, three inert hooks 74.05 µs (5.20 µs
@@ -86,7 +98,8 @@ capture tensor payloads and does not add a public capture API.
   `0.3.0` from Python and the native extension, reject `require_torch()` with an
   actionable error, run native `tt.compare()`, and pass a persisted-compatible
   `tt.validate()` smoke check.
-- `twine check` passes for both the `0.3.0` wheel and sdist.
+- `twine check` passed for the initial `9425ba6` build; `twine` was not
+  installed in the verification environment for the rebuilt `0.3.0` artifacts.
 
 ### Known limitations
 
@@ -267,5 +280,6 @@ not included; see [Scope and non-goals](README.md#scope-and-non-goals).
 - The 0.1.0 wheel targets CPython 3.13 on Linux x86_64; other platforms build
   from source. The package is published on PyPI.
 
+[0.3.0]: https://github.com/leaderofARS/tensortrail/releases/tag/v0.3.0
 [0.2.0]: https://github.com/leaderofARS/tensortrail/releases/tag/v0.2.0
 [0.1.0]: https://github.com/leaderofARS/tensortrail/releases/tag/v0.1.0
