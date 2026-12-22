@@ -2,6 +2,11 @@
 
 **Numerical drift detection and tensor comparison for machine-learning inference.**
 
+[![PyPI](https://img.shields.io/pypi/v/tensortrail)](https://pypi.org/project/tensortrail/)
+[![GitHub Release](https://img.shields.io/github/v/release/leaderofARS/TensorTrail)](https://github.com/leaderofARS/TensorTrail/releases/tag/v0.3.0)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.11%E2%80%933.14-blue)](#installation)
+
 TensorTrail compares a reference tensor with a candidate tensor and returns a
 structured, reproducible diagnostic report: fused MAE/MSE/RMSE, relative error,
 cosine similarity, tolerance outcomes, tensor statistics, non-finite counts, and
@@ -200,7 +205,7 @@ CPU tensors are converted explicitly; `requires_grad` tensors are detached and
 the note is recorded. Accelerator and quantized tensors are rejected. TensorTrail
 does not claim GPU support and does not silently move data to the host.
 
-## PyTorch execution-capture foundation (0.3.0, unreleased)
+## PyTorch execution-capture foundation (0.3.0)
 
 Version 0.3.0 adds an optional integration package for the infrastructure that
 future PyTorch capture will use. It is not a capture API yet. The integration
@@ -229,12 +234,18 @@ metadata = describe_module_output(entry, output)
 
 - `CaptureConfig` validates explicit dotted paths; empty selections, duplicates,
   root selection, input capture, and disabled output capture are rejected.
+- `require_torch()` imports PyTorch lazily, raises `PyTorchUnavailableError`
+  when absent, and enforces `MIN_TORCH_VERSION = (2, 0)` (raising
+  `PyTorchIntegrationError` for unsupported or unparseable versions).
 - Strict resolution raises on unknown paths; non-strict resolution records them.
-  Shared module instances selected through two paths are rejected as ambiguous.
+  Shared module instances selected through two paths are rejected as ambiguous
+  by both `resolve_modules()` and `ModuleRegistry.__init__()`.
 - Metadata reads shape, dtype, device, `requires_grad`, and contiguity without
   cloning, detaching, converting, or moving the tensor.
 - `HookLifecycle` moves through `created`, `registered`, `active`, `completed` or
-  `failed`, then `cleaned_up`; cleanup is idempotent and removes only owned hooks.
+  `failed`, then `cleaned_up`; cleanup is idempotent and removes only owned
+  hooks. On exit from an exception with an empty message, the exception class
+  name is recorded so the original exception is never masked.
 - `ExecutionSession` integration is manual: describe an output, then call
   `session.add_checkpoint(...)` yourself. No checkpoint is registered
   automatically and no PyTorch payload is persisted.
@@ -333,9 +344,10 @@ See the full [execution model](docs/execution_model.md).
 `report.candidate`, `report.tolerances`, and `report.metadata` are typed,
 immutable dataclasses. `report.save(path)` writes JSON or HTML based on the
 extension; `format=` overrides it. `report.to_dict()` and `report.to_json()`
-expose the same schema (`schema_version: "1.0"`). Strict JSON is emitted: any
-non-finite float that survives overflow is encoded as `"NaN"`, `"Infinity"`, or
-`"-Infinity"`.
+expose the same schema (`schema_version: "1.0"`), and
+`tensortrail.reporting.report_from_dict()` reloads the dictionary form. Strict
+JSON is emitted: any non-finite float that survives overflow is encoded as
+`"NaN"`, `"Infinity"`, or `"-Infinity"`.
 
 Validation results are separate JSON artifacts with `artifact_type:
 "validation"` and schema version `"1.0"`. They record both execution metadata
@@ -365,6 +377,13 @@ statistics; it also scales with Rayon workers. Absolute parallel timings vary
 under sustained load; see the benchmark document for the full results and
 caveats. No hand-written SIMD intrinsics are present. The native build reports
 `simd: "scalar"`; explicit SIMD remains deferred.
+
+For the 0.3.0 PyTorch foundation, `benchmarks/capture_foundation.py` recorded
+inert-hook medians on Windows 11 (CPython 3.13.5, torch 2.9.1+cpu, one thread,
+batch 8 × 64, three selected modules): baseline forward **68.85 µs**, three
+inert hooks **74.05 µs** (**5.20 µs** overhead), registration **32.65 µs**,
+cleanup **12.55 µs**, and no output reference retained after cleanup. Raw data
+is in `benchmarks/results/capture-foundation-windows.json`.
 
 ## Scope and non-goals
 
@@ -413,18 +432,18 @@ cargo test --manifest-path native/tensortrail-core/Cargo.toml --release --all-fe
 cargo clippy --manifest-path native/tensortrail-core/Cargo.toml --all-targets --all-features -- -D warnings
 cargo fmt --manifest-path native/tensortrail-core/Cargo.toml --all -- --check
 
-ruff check python tests
+ruff check python tests benchmarks
 mypy
 pytest
 ```
 
 See [docs/development.md](docs/development.md) for platform notes, CI, and
-release steps. Contribution guidelines are in [CONTRIBUTING.md](CONTRIBUTING.md),
-and release history is in [CHANGELOG.md](CHANGELOG.md). The execution-validation
-contract is in [docs/execution_model.md](docs/execution_model.md), and the
-PyTorch capture foundation is in
-[docs/execution_capture.md](docs/execution_capture.md). The verified status of
-the published 0.2.0 release is documented in the
+release steps. Publishing details are in [docs/publishing.md](docs/publishing.md).
+Contribution guidelines are in [CONTRIBUTING.md](CONTRIBUTING.md), and release
+history is in [CHANGELOG.md](CHANGELOG.md). The execution-validation contract is
+in [docs/execution_model.md](docs/execution_model.md), and the 0.3.0 PyTorch
+capture foundation is in [docs/execution_capture.md](docs/execution_capture.md).
+The verified status of the published 0.2.0 release is documented in the
 [engineering report](docs/engineering_report.md).
 
 ## License
