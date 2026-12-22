@@ -80,6 +80,12 @@ release-triggered workflow. The uploaded artifacts were a CPython 3.13
 `manylinux_2_34_x86_64` wheel and the sdist, and a clean install from PyPI was
 verified. TestPyPI was not used for 0.2.0.
 
+Version 0.3.0 was tagged `v0.3.0` and published to PyPI on 2026-12-22 through the
+release-triggered workflow (`run 50955688335`), uploading the Linux wheel and
+sdist. A clean `pip install tensortrail==0.3.0` from PyPI built the native
+extension and passed native comparison, `report_from_dict`, lazy PyTorch import
+isolation, and persisted execution validation. TestPyPI was not used for 0.3.0.
+
 ## TestPyPI validation
 
 Run the manual workflow first:

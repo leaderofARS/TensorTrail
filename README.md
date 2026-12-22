@@ -9,14 +9,15 @@ explicit conversion provenance. The default engine is a Rust extension built
 with PyO3 and Rayon. A NumPy implementation is included as a readable reference
 backend and parity oracle.
 
-> **Status: 0.3.0 development (unreleased).** The 0.1.0 numerical core and
-> 0.2.0 execution-aware validation are implemented and verified; 0.2.0 is the
-> current PyPI release. 0.3.0 adds the PyTorch execution-capture foundation in
-> source: capture configuration, module resolution and identity, tensor metadata,
-> hook lifecycle and ownership, and foundation tests and benchmarks. It does
-> **not** capture tensor payloads and does **not** expose `tt.capture`; basic
-> module-output capture is scheduled for 0.3.1. GPU execution, automatic
-> activation capture, and explicit SIMD kernels are **not** implemented; see
+> **Status: 0.3.0 alpha (published).** The 0.1.0 numerical core, 0.2.0
+> execution-aware validation, and 0.3.0 PyTorch execution-capture foundation are
+> implemented and verified; 0.3.0 was published to PyPI on 2026-12-22. The
+> foundation adds capture configuration, module resolution and identity, tensor
+> metadata, hook lifecycle and ownership, minimum PyTorch version validation
+> (`>=2.0`), and regression tests and benchmarks. It does **not** capture tensor
+> payloads and does **not** expose `tt.capture`; basic module-output capture is
+> scheduled for 0.3.1. GPU execution, automatic activation capture, and explicit
+> SIMD kernels are **not** implemented; see
 > [Scope and non-goals](#scope-and-non-goals).
 
 ## Why TensorTrail
@@ -65,12 +66,11 @@ Optional PyTorch input support:
 python -m pip install "tensortrail[torch]"
 ```
 
-tensortrail 0.2.0 is the current PyPI release:
+tensortrail 0.3.0 is the current PyPI release:
 `python -m pip install tensortrail`. The published wheel targets CPython 3.13
 on Linux x86_64; other platforms install from the source distribution and need
 a Rust toolchain. For a development checkout use `python -m pip install .` or
-`maturin develop --release`. Version 0.3.0 has not been published; the foundation
-APIs described below require a source checkout.
+`maturin develop --release`.
 
 ## Quick start
 

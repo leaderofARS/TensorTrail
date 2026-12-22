@@ -9,6 +9,9 @@ release, and such changes will be called out here.
 
 ## [0.3.0] - 2026-12-22
 
+Published to PyPI on 2026-12-22 from the `v0.3.0` tag through the
+release-triggered OIDC workflow (`run 50955688335`).
+
 PyTorch execution-capture foundation. Establishes configuration, module
 resolution, metadata, hook lifecycle, and test infrastructure only. It does not
 capture tensor payloads and does not add a public capture API.
@@ -98,8 +101,14 @@ capture tensor payloads and does not add a public capture API.
   `0.3.0` from Python and the native extension, reject `require_torch()` with an
   actionable error, run native `tt.compare()`, and pass a persisted-compatible
   `tt.validate()` smoke check.
-- `twine check` passed for the initial `9425ba6` build; `twine` was not
-  installed in the verification environment for the rebuilt `0.3.0` artifacts.
+- `twine check` passed for the initial `9425ba6` build and in the GitHub
+  Actions `v0.3.0` release workflow (`run 50955688335`); `twine` was not
+  installed in the local verification environment.
+- The `v0.3.0` release workflow built and validated the Linux wheel and sdist,
+  passed the native smoke test, and uploaded both to PyPI.
+- A clean `pip install tensortrail==0.3.0` from PyPI built the native extension
+  and passed native comparison, `report_from_dict`, lazy PyTorch import checks
+  without `torch`, and persisted execution validation.
 
 ### Known limitations
 
